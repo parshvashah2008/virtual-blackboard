@@ -1,0 +1,221 @@
+/* ==========================================================================
+   Virtual AI Blackboard — theme tokens
+   Concept: an actual chalkboard, not a generic "dark mode with blur".
+   Slate/soot background, chalk-dust whites, and worn chalk-stick pastels.
+   ========================================================================== */
+:root{
+  --board-black:      #14171a;
+  --board-green:      #1c2b22;
+  --chalk-white:      #f4f2ea;
+  --chalk-dust:       rgba(244,242,234,0.55);
+  --chalk-yellow:     #e8d174;
+  --chalk-red:        #d9705b;
+  --chalk-blue:       #7fa8c9;
+  --chalk-green:      #8fbf8a;
+  --chalk-pink:       #d992b0;
+  --chalk-cyan:       #7ecbc9;
+  --chalk-orange:     #dd9a55;
+  --chalk-purple:     #a68bc2;
+
+  --glass-bg:         rgba(28,32,30,0.55);
+  --glass-bg-light:   rgba(244,242,234,0.75);
+  --glass-border:     rgba(244,242,234,0.14);
+  --glass-blur:       18px;
+
+  --font-display:     'Caveat', cursive;
+  --font-ui:          'Inter', -apple-system, sans-serif;
+  --font-mono:        'JetBrains Mono', monospace;
+
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 9px;
+
+  --shadow-soft: 0 8px 32px rgba(0,0,0,0.35);
+  --transition-fast: 150ms cubic-bezier(.4,0,.2,1);
+  --transition-med: 260ms cubic-bezier(.4,0,.2,1);
+}
+
+body.theme-light{
+  --glass-bg: rgba(255,255,255,0.55);
+  --glass-border: rgba(20,23,26,0.10);
+  --chalk-white: #20241f;
+}
+
+*{ box-sizing:border-box; }
+html,body{
+  margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+  font-family: var(--font-ui);
+  color: var(--chalk-white);
+  background: radial-gradient(ellipse at 50% 0%, #22281f 0%, var(--board-black) 70%);
+}
+button, select, input, textarea{ font-family: inherit; color:inherit; }
+
+/* ---------- Glass base ---------- */
+.glass{
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+/* ---------- Stage: camera + canvases ---------- */
+#stage{ position:fixed; inset:0; overflow:hidden; background:var(--board-black); }
+#webcam{
+  position:absolute; inset:0; width:100%; height:100%;
+  /* object-fit:fill (not cover) is intentional: the drawing canvas has no
+     concept of aspect-preserving crop, so it always stretches to fill the
+     box. If the video cropped (cover) while the canvas stretched (fill),
+     every fingertip position would land slightly off from the cursor.
+     Using fill on both keeps a 1:1 pixel mapping, at the minor cost of a
+     stretched image when the window's aspect ratio doesn't match the
+     camera's. */
+  object-fit:fill; transform:scaleX(-1); /* mirror like a real mirror */
+  filter: brightness(0.72) saturate(0.85) contrast(1.05);
+}
+/* subtle board vignette + chalk-dust grain so the camera feed reads as "board", not raw webcam */
+#stage::after{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,0.55) 100%),
+    repeating-radial-gradient(circle at 10% 20%, rgba(255,255,255,0.015) 0 1px, transparent 1px 3px);
+}
+#inkCanvas, #overlayCanvas{
+  position:absolute; inset:0; width:100%; height:100%;
+}
+#overlayCanvas{ pointer-events:none; }
+
+.banner{
+  position:absolute; top:16px; left:50%; transform:translateX(-50%);
+  background:rgba(217,112,91,0.85); color:#1a1a1a; font-weight:600;
+  padding:8px 18px; border-radius:999px; display:flex; align-items:center; gap:8px;
+  z-index:50;
+}
+.banner .dot{ width:8px;height:8px;border-radius:50%; background:#1a1a1a; animation:pulse 1s infinite; }
+@keyframes pulse{ 50%{ opacity:.3; } }
+
+.hidden{ display:none !important; }
+
+/* ---------- Status bar ---------- */
+#statusBar{
+  position:fixed; top:16px; left:16px; right:16px; z-index:40;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:10px 18px;
+}
+.brand{ display:flex; align-items:center; gap:10px; }
+.brand h1{ font-family:var(--font-display); font-weight:700; font-size:26px; margin:0; letter-spacing:0.5px; }
+.chalk-dot{ width:12px;height:12px;border-radius:50%; background:var(--chalk-yellow); box-shadow:0 0 10px var(--chalk-yellow); }
+.status-cluster{ display:flex; align-items:center; gap:10px; }
+.pill{
+  font-family:var(--font-mono); font-size:12px; padding:5px 12px; border-radius:999px;
+  background:rgba(244,242,234,0.08); border:1px solid var(--glass-border);
+}
+.pill.mode-draw{ background:rgba(143,191,138,0.25); }
+.pill.mode-erase{ background:rgba(217,112,91,0.25); }
+.pill.mode-select{ background:rgba(127,168,201,0.25); }
+.icon-btn{
+  width:34px;height:34px; border-radius:50%; border:1px solid var(--glass-border);
+  background:rgba(244,242,234,0.06); cursor:pointer; font-size:16px;
+  transition: transform var(--transition-fast), background var(--transition-fast);
+}
+.icon-btn:hover{ background:rgba(244,242,234,0.16); transform:translateY(-1px); }
+.icon-btn.toggle.on{ background:var(--chalk-yellow); color:#1a1a1a; }
+
+/* ---------- Toolbar ---------- */
+#toolbar{
+  position:fixed; top:100px; left:16px; z-index:40;
+  display:flex; flex-direction:column; align-items:center; gap:6px;
+  padding:12px 8px; width:58px;
+}
+#toolbar.pos-right{ left:auto; right:16px; }
+.toolbar-handle{
+  cursor:grab; opacity:0.5; font-size:14px; margin-bottom:2px; user-select:none;
+}
+.toolbar-handle:active{ cursor:grabbing; }
+.tool-btn{
+  width:42px; height:42px; border-radius:var(--radius-sm);
+  border:1px solid transparent; background:transparent; color:var(--chalk-white);
+  font-size:19px; cursor:pointer; display:flex; align-items:center; justify-content:center;
+  transition: background var(--transition-fast), transform var(--transition-fast);
+}
+.tool-btn:hover{ background:rgba(244,242,234,0.10); }
+.tool-btn.active{ background:var(--chalk-yellow); color:#1a1a1a; box-shadow:0 0 12px rgba(232,209,116,0.5); }
+.toolbar-divider{ width:70%; height:1px; background:var(--glass-border); margin:4px 0; }
+.color-swatches{ display:flex; flex-wrap:wrap; gap:5px; justify-content:center; width:100%; padding:2px; }
+.color-swatches .swatch{
+  width:16px; height:16px; border-radius:50%; cursor:pointer; border:2px solid rgba(255,255,255,0.3);
+  transition: transform var(--transition-fast);
+}
+.color-swatches .swatch:hover{ transform:scale(1.2); }
+.color-swatches .swatch.active{ border-color:var(--chalk-yellow); }
+
+body.large-icons .tool-btn{ width:52px; height:52px; font-size:24px; }
+body.large-icons #toolbar{ width:68px; }
+
+/* ---------- Floating menus / panels ---------- */
+.floating-menu{
+  position:fixed; top:100px; left:82px; z-index:41; display:flex; gap:4px; padding:8px;
+}
+.floating-panel{
+  position:fixed; top:100px; right:16px; z-index:41; width:230px; padding:16px;
+  display:flex; flex-direction:column; gap:10px; max-height:80vh; overflow-y:auto;
+}
+.floating-panel h3{ margin:0 0 4px; font-family:var(--font-display); font-size:22px; }
+.floating-panel h4{ margin:6px 0 4px; font-size:12px; opacity:0.7; font-weight:600; }
+.floating-panel label{ display:flex; flex-direction:column; gap:4px; font-size:13px; }
+.floating-panel label.row{ flex-direction:row; align-items:center; gap:8px; }
+.floating-panel select, .floating-panel input[type=text], .floating-panel input[type=number], .floating-panel textarea{
+  background:rgba(0,0,0,0.25); border:1px solid var(--glass-border); border-radius:var(--radius-sm);
+  padding:6px 8px; font-size:13px;
+}
+.floating-panel input[type=range]{ width:100%; accent-color:var(--chalk-yellow); }
+
+.confirm-dialog{
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60;
+  padding:24px 28px; text-align:center; max-width:320px;
+}
+.confirm-dialog p{ font-family:var(--font-display); font-size:22px; margin:0 0 14px; }
+.confirm-actions{ display:flex; gap:10px; justify-content:center; }
+.btn{ border:none; border-radius:999px; padding:9px 18px; font-weight:600; cursor:pointer; font-size:13px; }
+.btn.primary{ background:var(--chalk-yellow); color:#1a1a1a; }
+.btn.danger{ background:var(--chalk-red); color:#1a1a1a; }
+.btn.ghost{ background:rgba(244,242,234,0.1); color:var(--chalk-white); border:1px solid var(--glass-border); }
+
+.text-controls{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.text-controls select, .text-controls input[type=number]{ flex:1; min-width:70px; }
+
+/* ---------- Virtual keyboard ---------- */
+#virtualKeyboard{
+  position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:45;
+  padding:12px; display:flex; flex-direction:column; gap:6px;
+}
+.kb-row{ display:flex; gap:5px; justify-content:center; }
+.kb-key{
+  min-width:38px; height:38px; border-radius:8px; border:1px solid var(--glass-border);
+  background:rgba(244,242,234,0.08); cursor:pointer; font-size:14px; padding:0 8px;
+}
+.kb-key:hover{ background:rgba(244,242,234,0.2); }
+.kb-key.wide{ min-width:80px; }
+.kb-key.active-key{ background:var(--chalk-yellow); color:#1a1a1a; }
+
+/* ---------- Gesture hint / fingertip ---------- */
+#gestureHint{
+  position:fixed; padding:6px 12px; font-family:var(--font-mono); font-size:12px;
+  pointer-events:none; z-index:55; transform:translate(-50%,-140%);
+}
+
+/* ---------- High contrast override ---------- */
+body.high-contrast{ --chalk-white:#ffffff; --glass-border: rgba(255,255,255,0.5); }
+body.high-contrast .glass{ background: rgba(0,0,0,0.82); }
+
+/* ---------- Scrollbars ---------- */
+::-webkit-scrollbar{ width:6px; }
+::-webkit-scrollbar-thumb{ background:rgba(244,242,234,0.2); border-radius:3px; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 760px){
+  #statusBar .brand h1{ font-size:18px; }
+  .floating-panel{ width:80vw; right:10px; }
+  #toolbar{ top:80px; }
+}

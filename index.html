@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Virtual AI Blackboard</title>
+<link rel="stylesheet" href="css/style.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+</head>
+<body class="theme-dark">
+
+  <!-- ============ STAGE (camera + drawing canvases) ============ -->
+  <div id="stage">
+    <video id="webcam" autoplay playsinline muted></video>
+
+    <!-- Persistent ink layer (what actually gets saved) -->
+    <canvas id="inkCanvas"></canvas>
+    <!-- Live overlay: cursor, previews, landmark debug -->
+    <canvas id="overlayCanvas"></canvas>
+
+    <div id="cameraLostBanner" class="banner hidden">
+      <span class="dot"></span> Camera signal lost — reconnecting…
+    </div>
+
+    <div id="cameraErrorPanel" class="glass confirm-dialog hidden">
+      <p id="cameraErrorTitle">Camera unavailable</p>
+      <p id="cameraErrorDetail" style="font-family:var(--font-ui); font-size:13px; opacity:0.85; margin:-6px 0 14px;"></p>
+      <div class="confirm-actions">
+        <button id="cameraRetryBtn" class="btn primary">Try camera again</button>
+        <button id="cameraDismissBtn" class="btn ghost">Use mouse instead</button>
+      </div>
+    </div>
+
+    <div id="clearConfirm" class="glass confirm-dialog hidden">
+      <p>Erase everything on the board?</p>
+      <div class="confirm-actions">
+        <button id="confirmClearYes" class="btn danger">Erase board</button>
+        <button id="confirmClearNo" class="btn ghost">Keep drawing</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ TOP STATUS BAR ============ -->
+  <header id="statusBar" class="glass">
+    <div class="brand">
+      <span class="chalk-dot"></span>
+      <h1>Virtual AI Blackboard</h1>
+    </div>
+    <div class="status-cluster">
+      <span id="fpsCounter" class="pill">-- fps</span>
+      <span id="handStatus" class="pill">no hands</span>
+      <span id="modeStatus" class="pill mode-idle">idle</span>
+      <button id="themeToggle" class="icon-btn" title="Toggle theme">◐</button>
+      <button id="settingsBtn" class="icon-btn" title="Settings">⚙</button>
+    </div>
+  </header>
+
+  <!-- ============ FLOATING TOOLBAR ============ -->
+  <aside id="toolbar" class="glass">
+    <div class="toolbar-handle" id="toolbarHandle" title="Drag to move">⠿</div>
+
+    <button class="tool-btn active" data-tool="pen" title="Pen (P)">✎</button>
+    <button class="tool-btn" data-tool="brush" title="Brush (B)">🖌</button>
+    <button class="tool-btn" data-tool="highlighter" title="Highlighter (H)">▮</button>
+    <button class="tool-btn" data-tool="eraser" title="Eraser (E)">⌫</button>
+    <button class="tool-btn" data-tool="shapes" title="Shapes (S)">▱</button>
+    <button class="tool-btn" data-tool="text" title="Text (T)">🄰</button>
+
+    <div class="toolbar-divider"></div>
+
+    <button class="tool-btn" id="undoBtn" title="Undo (Ctrl+Z)">↶</button>
+    <button class="tool-btn" id="redoBtn" title="Redo (Ctrl+Y)">↷</button>
+    <button class="tool-btn" id="clearBtn" title="Clear board">🗑</button>
+
+    <div class="toolbar-divider"></div>
+
+    <button class="tool-btn" id="saveBtn" title="Save (Ctrl+S)">💾</button>
+    <button class="tool-btn" id="loadBtn" title="Open project (Ctrl+O)">📂</button>
+    <button class="tool-btn" id="screenshotBtn" title="Screenshot">📷</button>
+    <button class="tool-btn" id="keyboardBtn" title="Virtual keyboard">⌨</button>
+    <input type="file" id="loadFileInput" accept="application/json" hidden />
+
+    <div class="toolbar-divider"></div>
+
+    <div id="colorSwatches" class="color-swatches"></div>
+    <button class="tool-btn" id="colorPickerBtn" title="More colors">🎨</button>
+  </aside>
+
+  <!-- ============ SHAPE SUBMENU ============ -->
+  <div id="shapeMenu" class="glass floating-menu hidden">
+    <button class="tool-btn" data-shape="rectangle" title="Rectangle">▭</button>
+    <button class="tool-btn" data-shape="circle" title="Circle">◯</button>
+    <button class="tool-btn" data-shape="ellipse" title="Ellipse">⬭</button>
+    <button class="tool-btn" data-shape="triangle" title="Triangle">△</button>
+    <button class="tool-btn" data-shape="line" title="Line">╱</button>
+    <button class="tool-btn" data-shape="arrow" title="Arrow">→</button>
+    <button class="tool-btn" data-shape="polygon" title="Polygon (click points, Enter to close)">⬠</button>
+  </div>
+
+  <!-- ============ BRUSH SETTINGS PANEL ============ -->
+  <div id="brushPanel" class="glass floating-panel hidden">
+    <h3>Brush</h3>
+    <label>Type
+      <select id="brushType">
+        <option value="normal">Normal</option>
+        <option value="marker">Marker</option>
+        <option value="chalk">Chalk</option>
+        <option value="neon">Neon</option>
+        <option value="pencil">Pencil</option>
+        <option value="watercolor">Watercolor</option>
+      </select>
+    </label>
+    <label>Width <span id="widthVal">6</span>px
+      <input type="range" id="brushWidth" min="1" max="80" value="6" />
+    </label>
+    <label>Opacity <span id="opacityVal">100</span>%
+      <input type="range" id="brushOpacity" min="5" max="100" value="100" />
+    </label>
+    <label>Smoothness <span id="smoothVal">50</span>%
+      <input type="range" id="brushSmoothness" min="0" max="100" value="50" />
+    </label>
+  </div>
+
+  <!-- ============ COLOR PICKER PANEL ============ -->
+  <div id="colorPanel" class="glass floating-panel hidden">
+    <h3>Color</h3>
+    <canvas id="rgbWheel" width="160" height="160"></canvas>
+    <label>Hex
+      <input type="text" id="hexInput" value="#f5f5f0" maxlength="7" />
+    </label>
+    <div>
+      <h4>Recent</h4>
+      <div id="recentColors" class="color-swatches"></div>
+    </div>
+  </div>
+
+  <!-- ============ TEXT TOOL PANEL ============ -->
+  <div id="textPanel" class="glass floating-panel hidden">
+    <h3>Text</h3>
+    <textarea id="textInput" rows="2" placeholder="Type here or use the keyboard…"></textarea>
+    <div class="text-controls">
+      <select id="fontFamily">
+        <option value="'Caveat', cursive">Handwriting</option>
+        <option value="'Inter', sans-serif">Sans</option>
+        <option value="'JetBrains Mono', monospace">Mono</option>
+        <option value="serif">Serif</option>
+      </select>
+      <input type="number" id="fontSize" value="32" min="8" max="200" />
+      <button class="icon-btn toggle" id="boldToggle" title="Bold"><b>B</b></button>
+      <button class="icon-btn toggle" id="italicToggle" title="Italic"><i>I</i></button>
+      <button class="icon-btn toggle" id="underlineToggle" title="Underline"><u>U</u></button>
+      <input type="range" id="textRotation" min="-180" max="180" value="0" title="Rotation" />
+    </div>
+    <button class="btn primary" id="placeTextBtn">Place text (then click board)</button>
+  </div>
+
+  <!-- ============ SETTINGS PANEL ============ -->
+  <div id="settingsPanel" class="glass floating-panel hidden">
+    <h3>Settings</h3>
+    <label>Camera resolution
+      <select id="camResolution">
+        <option value="640x480">640×480</option>
+        <option value="1280x720" selected>1280×720</option>
+        <option value="1920x1080">1920×1080</option>
+      </select>
+    </label>
+    <label>Target FPS
+      <input type="range" id="targetFps" min="15" max="60" value="30" />
+      <span id="targetFpsVal">30</span>
+    </label>
+    <label>Detection confidence <span id="detConfVal">0.7</span>
+      <input type="range" id="detConf" min="0.1" max="1" step="0.05" value="0.7" />
+    </label>
+    <label>Tracking confidence <span id="trackConfVal">0.7</span>
+      <input type="range" id="trackConf" min="0.1" max="1" step="0.05" value="0.7" />
+    </label>
+    <label>Gesture sensitivity <span id="gestureSensVal">50</span>
+      <input type="range" id="gestureSens" min="0" max="100" value="50" />
+    </label>
+    <label>Landmark smoothing <span id="smoothingVal">50</span>
+      <input type="range" id="landmarkSmoothing" min="0" max="100" value="50" />
+    </label>
+    <label class="row"><input type="checkbox" id="leftHandedMode"/> Left-handed mode</label>
+    <label class="row"><input type="checkbox" id="showLandmarks"/> Show hand skeleton (debug)</label>
+    <label class="row"><input type="checkbox" id="highContrast"/> High contrast UI</label>
+    <label class="row"><input type="checkbox" id="largeIcons"/> Large icons</label>
+    <label>Toolbar position
+      <select id="toolbarPos">
+        <option value="left">Left</option>
+        <option value="right">Right</option>
+      </select>
+    </label>
+    <label>Gesture map — Draw
+      <select id="gestureDraw">
+        <option value="index">Index finger only</option>
+        <option value="thumbIndex">Thumb + Index pinch</option>
+      </select>
+    </label>
+    <button class="btn ghost" id="resetSettingsBtn" style="margin-top:6px;">Reset settings to defaults</button>
+  </div>
+
+  <!-- ============ VIRTUAL KEYBOARD ============ -->
+  <div id="virtualKeyboard" class="glass hidden"></div>
+
+  <!-- ============ LAYERS PANEL ============ -->
+  <div id="layersPanel" class="glass floating-panel hidden">
+    <h3>Layers</h3>
+    <div id="layerList"></div>
+    <button class="btn ghost" id="addLayerBtn">+ New layer</button>
+  </div>
+
+  <!-- ============ GESTURE HINT / FINGERTIP CURSOR ============ -->
+  <div id="gestureHint" class="glass hidden"></div>
+
+  <!-- ============ MediaPipe (CDN) ============ -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <!-- ============ App modules ============ -->
+  <script src="js/Utilities.js"></script>
+  <script src="js/HistoryManager.js"></script>
+  <script src="js/SettingsManager.js"></script>
+  <script src="js/StorageManager.js"></script>
+  <script src="js/CameraManager.js"></script>
+  <script src="js/HandTracker.js"></script>
+  <script src="js/GestureRecognizer.js"></script>
+  <script src="js/CanvasEngine.js"></script>
+  <script src="js/DrawingEngine.js"></script>
+  <script src="js/ShapeEngine.js"></script>
+  <script src="js/LayerManager.js"></script>
+  <script src="js/UIManager.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
